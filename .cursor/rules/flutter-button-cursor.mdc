@@ -1,7 +1,5 @@
 ---
-description: Flutter button cursor pointer behavior for web
-globs: "**/*.dart"
-alwaysApply: false
+alwaysApply: true
 ---
 
 # Flutter Button Cursor Pointer Rule
@@ -24,8 +22,8 @@ InkWell(
 // ✅ GOOD - With cursor pointer
 InkWell(
   onTap: onPressed,
-  mouseCursor: onPressed != null 
-    ? SystemMouseCursors.click 
+  mouseCursor: onPressed != null
+    ? SystemMouseCursors.click
     : SystemMouseCursors.forbidden,
   child: Container(...),
 )
@@ -43,8 +41,8 @@ ElevatedButton(
 // ✅ GOOD - With explicit cursor
 ElevatedButton(
   onPressed: onPressed,
-  mouseCursor: onPressed != null 
-    ? SystemMouseCursors.click 
+  mouseCursor: onPressed != null
+    ? SystemMouseCursors.click
     : SystemMouseCursors.forbidden,
   child: Text('Click Me'),
 )
@@ -61,8 +59,8 @@ GestureDetector(
 
 // ✅ GOOD - With cursor feedback
 MouseRegion(
-  cursor: onPressed != null 
-    ? SystemMouseCursors.click 
+  cursor: onPressed != null
+    ? SystemMouseCursors.click
     : SystemMouseCursors.forbidden,
   child: GestureDetector(
     onTap: onPressed,
@@ -82,17 +80,17 @@ MouseRegion(
 ```dart
 class CustomButton extends StatelessWidget {
   final VoidCallback? onPressed;
-  
+
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: onPressed != null 
-        ? SystemMouseCursors.click 
+      cursor: onPressed != null
+        ? SystemMouseCursors.click
         : SystemMouseCursors.forbidden,
       child: InkWell(
         onTap: onPressed,
-        mouseCursor: onPressed != null 
-          ? SystemMouseCursors.click 
+        mouseCursor: onPressed != null
+          ? SystemMouseCursors.click
           : SystemMouseCursors.forbidden,
         child: // ... button content
       ),

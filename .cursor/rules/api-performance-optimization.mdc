@@ -1,0 +1,403 @@
+---
+globs: '**/backend/**/*.ts'
+alwaysApply: false
+---
+
+# API Performance Optimization Rules
+
+**MANDATORY RULE**: All APIs must be performance-optimized following these standards.
+
+---
+
+## 🎯 Core Principles
+
+1. **Query Optimization First** - Optimize at the database level before application level
+2. **Selective Loading** - Only fetch data you need
+3. **Index Everything** - Add indexes for all frequently queried fields
+4. **Use Database Views** - Pre-aggregate complex data
+5. **Monitor Performance** - Track query execution times
+
+---
+
+## 📋 Checklist for Every API
+
+When creating or modifying any API endpoint, ensure:
+
+- [ ] Database indexes exist for all WHERE/JOIN clauses
+- [ ] Selective field loading (use `select`, avoid `include: true`)
+- [ ] Database views for complex aggregations
+- [ ] Pagination for list endpoints (page, limit)
+- [ ] Query execution time < 500ms (aim for < 100ms)
+- [ ] No N+1 query problems
+- [ ] Proper use of composite indexes
+- [ ] Documentation of performance characteristics
+
+---
+
+## 1️⃣ Database Indexes
+
+### Rule: Index All Frequently Queried Fields
+
+**Always create indexes for:**
+
+- Primary keys (automatic)
+- Foreign keys
+- Fields used in WHERE clauses
+- Fields used in ORDER BY
+- Fields used in JOIN conditions
+- Composite indexes for multi-column queries
+
+### Example:
+
+```sql
+-- Single column indexes
+CREATE INDEX IF NOT EXISTS idx_students_institution ON students(institution_id);
+CREATE INDEX IF NOT EXISTS idx_students_status ON students(status);
+
+-- Composite indexes for common queries
+CREATE INDEX IF NOT EXISTS idx_students_institution_status ON students(institution_id, status);
+CREATE INDEX IF NOT EXISTS idx_fees_student_month ON fees(student_id, month, year);
+
+-- Partial indexes for filtered queries
+CREATE INDEX IF NOT EXISTS idx_active_students ON students(institution_id) WHERE status = 'ACTIVE';
+```
+
+---
+
+## 2️⃣ Database Views for Complex Aggregations
+
+### Rule: Use Views for Performance-Critical Aggregations
+
+**Create database views for:**
+
+- Dashboard statistics
+- Complex calculations with multiple JOINs
+- Frequently accessed aggregated data
+- Performance-critical queries
+
+### Example View:
+
+```sql
+-- Create performance-optimized view
+CREATE OR REPLACE VIEW student_dashboard_stats AS
+SELECT
+    s.institution_id,
+    COUNT(*) as total_students,
+    COUNT(*) FILTER (WHERE s.status = 'ACTIVE') as active_students,
+    COUNT(*) FILTER (WHERE s.status = 'INACTIVE') as inactive_students,
+    ROUND(AVG(CASE WHEN g.grade IS NOT NULL THEN g.grade ELSE NULL END), 2) as avg_grade,
+    COUNT(DISTINCT s.class_id) as total_classes
+FROM students s
+LEFT JOIN grades g ON s.id = g.student_id
+    AND g.created_at >= CURRENT_DATE - INTERVAL '30 days'
+GROUP BY s.institution_id;
+
+-- Index the view for faster access
+CREATE INDEX IF NOT EXISTS idx_student_dashboard_stats_institution
+ON student_dashboard_stats(institution_id);
+```
+
+---
+
+## 3️⃣ Selective Field Loading
+
+### Rule: Never Use `include: true` or `select: true`
+
+**Always specify exactly what you need:**
+
+```typescript
+// ❌ BAD - Loads everything
+const students = await prisma.student.findMany({
+  include: true, // Loads ALL relations
+})
+
+// ✅ GOOD - Selective loading
+const students = await prisma.student.findMany({
+  select: {
+    id: true,
+    firstName: true,
+    lastName: true,
+    email: true,
+    class: {
+      select: {
+        name: true,
+        section: true,
+      },
+    },
+  },
+  where: { institutionId, status: 'ACTIVE' },
+})
+```
+
+---
+
+## 4️⃣ Query Optimization Patterns
+
+### Use Raw Queries for Complex Aggregations
+
+```typescript
+// ✅ GOOD - Use database views with raw queries
+async getOptimizedDashboardStats(institutionId: number) {
+  const result = await this.prisma.$queryRaw<DashboardStatsResult[]>`
+    SELECT * FROM student_dashboard_stats
+    WHERE institution_id = ${institutionId}
+  `;
+
+  return result[0] || this.getEmptyStats();
+}
+
+// Define proper TypeScript interface
+interface DashboardStatsResult {
+  institution_id: number;
+  total_students: number;
+  active_students: number;
+  inactive_students: number;
+  avg_grade: number;
+  total_classes: number;
+}
+```
+
+### Avoid N+1 Query Problems
+
+```typescript
+// ❌ BAD - N+1 queries
+const students = await prisma.student.findMany()
+for (const student of students) {
+  student.grades = await prisma.grade.findMany({
+    where: { studentId: student.id },
+  })
+}
+
+// ✅ GOOD - Single query with include
+const students = await prisma.student.findMany({
+  include: {
+    grades: {
+      select: {
+        subject: true,
+        grade: true,
+        date: true,
+      },
+      where: {
+        date: { gte: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+      },
+    },
+  },
+})
+```
+
+---
+
+## 5️⃣ Pagination Standards
+
+### Rule: Always Paginate List Endpoints
+
+```typescript
+// ✅ GOOD - Proper pagination
+async findStudents(institutionId: number, page = 1, limit = 20) {
+  const offset = (page - 1) * limit;
+
+  const [students, total] = await Promise.all([
+    this.prisma.student.findMany({
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        status: true
+      },
+      where: { institutionId },
+      skip: offset,
+      take: limit,
+      orderBy: { createdAt: 'desc' }
+    }),
+    this.prisma.student.count({
+      where: { institutionId }
+    })
+  ]);
+
+  return {
+    data: students,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+}
+```
+
+---
+
+## 6️⃣ Implementation Template
+
+### Complete Performance-Optimized API Implementation
+
+```typescript
+@Injectable()
+export class OptimizedStudentService {
+  // 1. Create migration with indexes
+  async createIndexes() {
+    await this.prisma.$executeRaw`
+      CREATE INDEX IF NOT EXISTS idx_students_institution_status 
+      ON students(institution_id, status);
+      
+      CREATE INDEX IF NOT EXISTS idx_students_class 
+      ON students(class_id);
+      
+      CREATE OR REPLACE VIEW student_performance_view AS
+      SELECT 
+        s.id,
+        s.first_name,
+        s.last_name,
+        s.institution_id,
+        s.class_id,
+        AVG(g.grade) as avg_grade,
+        COUNT(g.id) as total_grades
+      FROM students s
+      LEFT JOIN grades g ON s.id = g.student_id
+      GROUP BY s.id, s.first_name, s.last_name, s.institution_id, s.class_id;
+    `
+  }
+
+  // 2. Use database views for complex queries
+  async getDashboardStats(institutionId: number): Promise<DashboardStats> {
+    const stats = await this.prisma.$queryRaw<StatsResult[]>`
+      SELECT * FROM student_dashboard_stats 
+      WHERE institution_id = ${institutionId}
+    `
+
+    return stats[0] || this.getEmptyStats()
+  }
+
+  // 3. Selective field loading with pagination
+  async getStudents(
+    institutionId: number,
+    filters: StudentFilters,
+    page = 1,
+    limit = 20
+  ): Promise<PaginatedResponse<StudentSummary>> {
+    const where = this.buildWhereClause(institutionId, filters)
+
+    const [students, total] = await Promise.all([
+      this.prisma.student.findMany({
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          status: true,
+          class: {
+            select: {
+              name: true,
+              section: true,
+            },
+          },
+        },
+        where,
+        skip: (page - 1) * limit,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.student.count({ where }),
+    ])
+
+    return {
+      data: students,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    }
+  }
+
+  // 4. Helper method using database views
+  async getStudentPerformance(institutionId: number) {
+    return this.prisma.$queryRaw<PerformanceResult[]>`
+      SELECT * FROM student_performance_view 
+      WHERE institution_id = ${institutionId}
+      ORDER BY avg_grade DESC NULLS LAST
+    `
+  }
+}
+```
+
+---
+
+## 7️⃣ Performance Testing
+
+### Required Performance Tests
+
+```typescript
+// Performance test example
+describe('Student API Performance', () => {
+  it('should fetch dashboard stats in < 100ms', async () => {
+    const start = Date.now()
+    await studentService.getDashboardStats(1)
+    const elapsed = Date.now() - start
+
+    expect(elapsed).toBeLessThan(100)
+  })
+
+  it('should handle 1000 students pagination in < 200ms', async () => {
+    const start = Date.now()
+    await studentService.getStudents(1, {}, 1, 50)
+    const elapsed = Date.now() - start
+
+    expect(elapsed).toBeLessThan(200)
+  })
+})
+```
+
+---
+
+## 8️⃣ Documentation Requirements
+
+### Performance Documentation Template
+
+```typescript
+/**
+ * Gets optimized dashboard statistics for an institution
+ *
+ * Performance characteristics:
+ * - Uses pre-computed database view: student_dashboard_stats
+ * - Query execution time: ~15ms (tested with 10K students)
+ * - Memory usage: ~2MB for typical institution
+ * - Database indexes: idx_students_institution_status
+ *
+ * @param institutionId Institution ID
+ * @returns Dashboard statistics
+ */
+async getDashboardStats(institutionId: number): Promise<DashboardStats>
+```
+
+---
+
+## 🚀 Performance Targets
+
+| Metric               | Target  | Maximum |
+| -------------------- | ------- | ------- |
+| Query execution time | < 100ms | < 500ms |
+| API response time    | < 200ms | < 1s    |
+| Database connections | < 10    | < 20    |
+| Memory per request   | < 50MB  | < 100MB |
+| Concurrent requests  | 100+    | 500+    |
+
+---
+
+## ⚠️ Common Anti-Patterns to Avoid
+
+❌ **Loading full objects when only IDs needed**
+❌ **Using `include: true` or `select: true`**
+❌ **Missing indexes on foreign keys**
+❌ **N+1 query patterns**
+❌ **No pagination on list endpoints**
+❌ **Complex calculations in application code**
+❌ **Not using database views for aggregations**
+❌ **Ignoring query execution times**
+
+---
+
+**Remember: Optimize for the database first, then the application. Measure everything.**

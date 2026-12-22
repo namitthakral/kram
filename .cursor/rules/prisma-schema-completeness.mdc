@@ -1,3 +1,9 @@
+---
+description: Prisma multi-file schema architecture and completeness rules
+globs: "**/prisma/**/*.prisma"
+alwaysApply: false
+---
+
 # Prisma Schema Completeness Rule
 
 ## CRITICAL: Always Verify Schema Changes in ALL Schema Files
