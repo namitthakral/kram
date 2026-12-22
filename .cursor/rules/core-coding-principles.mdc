@@ -1,0 +1,158 @@
+---
+description: Core coding principles for thoughtful, surgical development
+alwaysApply: true
+---
+
+# Core Coding Principles
+
+## 🤔 Think Before Coding
+
+**Surface ambiguity. Ask questions. Don't silently pick interpretations.**
+
+- If requirements are vague, clarify before implementing
+- Surface trade-offs and multiple approaches
+- Stop when confused rather than guessing
+- Make assumptions explicit and validate them
+
+```typescript
+// ❌ BAD - Silent assumption about error handling
+async function updateUser(id: string, data: UserData) {
+  const user = await userRepo.findById(id);
+  return userRepo.update(user.id, data);
+}
+
+// ✅ GOOD - Surface the ambiguity
+async function updateUser(id: string, data: UserData) {
+  // Question: Should we throw if user not found, or return null?
+  // Question: Should we validate data before update?
+  // Question: Should we return the updated user or just success status?
+}
+```
+
+---
+
+## 🎯 Simplicity First
+
+**Minimum code that solves the problem. No speculative abstractions.**
+
+- If 200 lines could be 50, rewrite it
+- No "flexibility" nobody asked for
+- Avoid premature abstractions
+- Choose the boring solution
+
+```typescript
+// ❌ BAD - Over-engineered with unnecessary abstraction
+abstract class BaseValidator<T> {
+  abstract validate(data: T): ValidationResult<T>;
+}
+class UserValidator extends BaseValidator<User> {
+  validate(data: User): ValidationResult<User> {
+    return data.email ? { valid: true, data } : { valid: false };
+  }
+}
+
+// ✅ GOOD - Simple function that solves the problem
+function isValidUser(user: User): boolean {
+  return !!user.email;
+}
+```
+
+---
+
+## ⚡ Surgical Changes
+
+**Only touch what the task requires. Don't "improve" neighboring code.**
+
+- Don't refactor what isn't broken
+- Don't delete comments you don't fully understand
+- Make the minimal change that solves the problem
+- Resist the urge to "clean up" unrelated code
+
+```typescript
+// Task: Add email validation to createUser function
+
+// ❌ BAD - Refactoring unrelated code
+async function createUser(userData: CreateUserData) {
+  // Refactored the password hashing (not part of task)
+  const hashedPassword = await bcrypt.hash(userData.password, 12);
+  
+  // Added the required email validation
+  if (!isValidEmail(userData.email)) {
+    throw new Error('Invalid email');
+  }
+  
+  // Refactored the user creation (not part of task)
+  return this.userRepository.create({
+    ...userData,
+    password: hashedPassword,
+    createdAt: new Date(),
+  });
+}
+
+// ✅ GOOD - Surgical change only
+async function createUser(userData: CreateUserData) {
+  const hashedPassword = await hashPassword(userData.password);
+  
+  // Only added the email validation as requested
+  if (!isValidEmail(userData.email)) {
+    throw new Error('Invalid email');
+  }
+  
+  return this.userRepository.create({
+    ...userData,
+    password: hashedPassword,
+  });
+}
+```
+
+---
+
+## 🎯 Goal-Driven Execution
+
+**Transform vague instructions into verifiable targets before writing code.**
+
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Make it faster" → "Reduce API response time from 200ms to <50ms"
+- "Improve UX" → "Add loading states and error handling for form submission"
+
+```typescript
+// Instruction: "Add validation"
+
+// ❌ BAD - Vague implementation
+function processData(data: any) {
+  // Some validation...
+  if (data) {
+    return data;
+  }
+}
+
+// ✅ GOOD - Clear, testable targets
+// Goal: Validate required fields (name, email) and reject invalid data
+function validateUserInput(data: CreateUserInput): ValidationResult {
+  const errors: string[] = [];
+  
+  if (!data.name || data.name.trim().length < 2) {
+    errors.push('Name must be at least 2 characters');
+  }
+  
+  if (!data.email || !isValidEmail(data.email)) {
+    errors.push('Valid email is required');
+  }
+  
+  return {
+    isValid: errors.length === 0,
+    errors
+  };
+}
+```
+
+---
+
+## Quick Reference
+
+- **Ambiguous?** → Ask questions
+- **Complex?** → Simplify  
+- **Changing scope?** → Stay surgical
+- **Vague goal?** → Define success criteria
+
+Remember: **Code is read more than it's written. Optimize for clarity and maintainability.**

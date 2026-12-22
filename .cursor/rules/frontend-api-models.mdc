@@ -1,3 +1,9 @@
+---
+description: Frontend API model case handling compatibility rules
+globs: "**/models/**/*.dart"
+alwaysApply: false
+---
+
 # Frontend API Models - Case Handling Rules
 
 ## CRITICAL: API Response Case Compatibility
